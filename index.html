@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5つ覚えて当てる記憶ゲーム (10選択肢版)</title>
+  <style>
+    :root {
+      --bg-color: #f4f6f8;
+      --card-bg: #ffffff;
+      --primary-color: #3b82f6;
+      --correct-color: #10b981;
+      --wrong-color: #ef4444;
+      --text-color: #1f2937;
+    }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+      margin: 0;
+    }
+
+    .game-container {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 500px;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+
+    .status-bar {
+      font-size: 1.2rem;
+      font-weight: bold;
+      margin-bottom: 20px;
+      min-height: 32px;
+    }
+
+    /* 結果比較エリア */
+    .result-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .section-title {
+      font-size: 0.9rem;
+      color: #6b7280;
+      text-align: left;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+
+    .cards-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card {
+      position: relative;
+      width: 60px;
+      height: 75px;
+      background: #f3f4f6;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      user-select: none;
+      transition: all 0.2s;
+    }
+
+    .card.correct {
+      border-color: var(--correct-color);
+      background-color: #ecfdf5;
+    }
+
+    .card.wrong {
+      border-color: var(--wrong-color);
+      background-color: #fef2f2;
+    }
+
+    /* ⭕️ ❌ バッジ */
+    .badge {
+      position: absolute;
+      top: -8px;
+      right: -8px;
+      font-size: 1rem;
+      background: #fff;
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    /* 10個の選択肢ボタン (5×2グリッド) */
+    .choices-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .choice-btn {
+      background: #f9fafb;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 10px 0;
+      font-size: 1.6rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .choice-btn:active {
+      transform: scale(0.95);
+    }
+
+    .choice-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .btn-main {
+      background: var(--primary-color);
+      color: white;
+      border: none;
+      padding: 12px 32px;
+      font-size: 1rem;
+      border-radius: 25px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .btn-main:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+<div class="game-container">
+  <h2>🧠 記憶力テスト (10選択肢)</h2>
+  <div class="status-bar" id="status">「スタート」を押してね！</div>
+
+  <!-- カード表示エリア -->
+  <div class="result-section" id="display-area">
+    <div>
+      <div class="cards-row" id="main-cards">
+        <div class="card">❓</div>
+        <div class="card">❓</div>
+        <div class="card">❓</div>
+        <div class="card">❓</div>
+        <div class="card">❓</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10個の選択肢ボタン -->
+  <div class="choices-grid" id="choices-grid"></div>
+
+  <!-- 操作ボタン -->
+  <button class="btn-main" id="action-btn" onclick="startGame()">スタート</button>
+</div>
+
+<script>
+  // プール用の絵文字（15個の中から10個を使用）
+  const POOL = ['🍎', '🥦', '🐱', '🚀', '⚽️', '🎨', '🎸', '👑', '🎁', '💎', '🐶', '🍕', '🚗', '🎮', '🦄'];
+  
+  let secretItems = [];
+  let userAnswers = [];
+  let currentChoices = [];
+
+  const statusEl = document.getElementById('status');
+  const displayArea = document.getElementById('display-area');
+  const choicesGrid = document.getElementById('choices-grid');
+  const actionBtn = document.getElementById('action-btn');
+
+  function startGame() {
+    userAnswers = [];
+    choicesGrid.innerHTML = '';
+    
+    // ランダムに10個を抽出し、その中から先頭5個を「正解」にする
+    const shuffledPool = [...POOL].sort(() => 0.5 - Math.random());
+    currentChoices = shuffledPool.slice(0, 10); // 選択肢用10個
+    secretItems = currentChoices.slice(0, 5);   // 正解用5個
+
+    // 初期化表示
+    displayArea.innerHTML = `
+      <div class="cards-row" id="user-cards"></div>
+    `;
+    renderUserCards(secretItems, false);
+
+    actionBtn.disabled = true;
+    let timer = 4;
+    statusEl.textContent = `覚えてね！ あと ${timer} 秒`;
+
+    const countdown = setInterval(() => {
+      timer--;
+      if (timer > 0) {
+        statusEl.textContent = `覚えてね！ あと ${timer} 秒`;
+      } else {
+        clearInterval(countdown);
+        hideAndShowChoices();
+      }
+    }, 1000);
+  }
+
+  function renderUserCards(items, allowRemove = true) {
+    const userCardsEl = document.getElementById('user-cards');
+    if (!userCardsEl) return;
+    userCardsEl.innerHTML = '';
+
+    for (let i = 0; i < 5; i++) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.textContent = items[i] || '❓';
+      if (items[i] && allowRemove) {
+        card.style.cursor = 'pointer';
+        card.onclick = () => removeAnswer(i);
+      }
+      userCardsEl.appendChild(card);
+    }
+  }
+
+  function hideAndShowChoices() {
+    statusEl.textContent = '10個から順番に選んでね！';
+    renderUserCards([], true);
+
+    // 10個の選択肢をシャッフルして表示
+    const shuffledChoices = [...currentChoices].sort(() => 0.5 - Math.random());
+    choicesGrid.innerHTML = '';
+    
+    shuffledChoices.forEach(item => {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn';
+      btn.textContent = item;
+      btn.id = `choice-${item}`;
+      btn.onclick = () => selectItem(item);
+      choicesGrid.appendChild(btn);
+    });
+
+    actionBtn.textContent = '答え合わせ';
+    actionBtn.onclick = checkAnswers;
+    actionBtn.disabled = true;
+  }
+
+  function selectItem(item) {
+    if (userAnswers.length < 5) {
+      userAnswers.push(item);
+      renderUserCards(userAnswers, true);
+      // 選んだボタンは非活性化
+      document.getElementById(`choice-${item}`).disabled = true;
+    }
+    if (userAnswers.length === 5) {
+      actionBtn.disabled = false;
+    }
+  }
+
+  function removeAnswer(index) {
+    const removedItem = userAnswers[index];
+    userAnswers.splice(index, 1);
+    renderUserCards(userAnswers, true);
+    
+    // ボタンの非活性化を解除
+    if (removedItem) {
+      const btn = document.getElementById(`choice-${removedItem}`);
+      if (btn) btn.disabled = false;
+    }
+    actionBtn.disabled = true;
+  }
+
+  function checkAnswers() {
+    let score = 0;
+
+    // 表示エリアを「あなたの回答」と「正しい順番」の2段構成に変更
+    displayArea.innerHTML = `
+      <div>
+        <div class="section-title">あなたの回答</div>
+        <div class="cards-row" id="result-user-cards"></div>
+      </div>
+      <div>
+        <div class="section-title">正しい順番</div>
+        <div class="cards-row" id="result-correct-cards"></div>
+      </div>
+    `;
+
+    const userRow = document.getElementById('result-user-cards');
+    const correctRow = document.getElementById('result-correct-cards');
+
+    // あなたの回答と正解をレンダリング・比較
+    for (let i = 0; i < 5; i++) {
+      const isCorrect = userAnswers[i] === secretItems[i];
+      if (isCorrect) score++;
+
+      // ユーザーの回答カード
+      const uCard = document.createElement('div');
+      uCard.className = `card ${isCorrect ? 'correct' : 'wrong'}`;
+      uCard.textContent = userAnswers[i];
+      
+      const badge = document.createElement('div');
+      badge.className = 'badge';
+      badge.textContent = isCorrect ? '⭕️' : '❌';
+      uCard.appendChild(badge);
+      userRow.appendChild(uCard);
+
+      // 正しい回答カード
+      const cCard = document.createElement('div');
+      cCard.className = 'card';
+      cCard.textContent = secretItems[i];
+      correctRow.appendChild(cCard);
+    }
+
+    statusEl.textContent = `結果: 5問中 ${score}問 正解！`;
+    choicesGrid.innerHTML = '';
+    actionBtn.textContent = 'もう一度あそぶ';
+    actionBtn.onclick = startGame;
+    actionBtn.disabled = false;
+  }
+</script>
+
+</body>
+</html>
